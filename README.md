@@ -1,47 +1,39 @@
-# etl_pipeline
 
-This is a [Dagster](https://dagster.io/) project scaffolded with [`dagster project scaffold`](https://docs.dagster.io/getting-started/create-new-project).
+## Introduction
 
-## Getting started
+The dataset was collected from:
 
-First, install your Dagster code location as a Python package. By using the --editable flag, pip will install your Python package in ["editable mode"](https://pip.pypa.io/en/latest/topics/local-project-installs/#editable-installs) so that as you develop, local code changes will automatically apply.
+👉 [GitHub Repository](https://github.com/Vinh5905/suumo_crawl?utm_source=chatgpt.com)
 
-```bash
-pip install -e ".[dev]"
-```
+The goal of this project is to **analyze the rental housing market** (rooms and apartments) in  **Yodogawa, Osaka** .
 
-Then, start the Dagster UI web server:
+---
 
-```bash
-dagster dev
-```
+## Project Progress
 
-Open http://localhost:3000 with your browser to see the project.
+### ✅ Bronze Layer
 
-You can start writing assets in `etl_pipeline/assets.py`. The assets are automatically loaded into the Dagster code location as you define them.
+* Collected raw data from  **Suumo** .
+* Stored unprocessed data.
 
-## Development
+### 🚧 Silver Layer (in progress)
 
-### Adding new Python dependencies
+* Cleaning data: removing duplicates, normalizing currency, area, direction, structure, floors, etc.
+* Parsing address and nearest station has **not** been implemented yet.
 
-You can specify new Python dependencies in `setup.py`.
+### ⏳ Gold Layer (expected design)
 
-### Unit testing
+Following a **Star Schema** with fact and dimension tables for analysis:
 
-Tests are in the `etl_pipeline_tests` directory and you can run tests using `pytest`:
+* **fact_rent** : central fact table containing rent, fees, area, floor → used for averages, totals, and distributions.
+* **dim_location** : analyze market by prefecture, city, ward, nearby lines and stations.
+* **dim_building** : compare rents by building type, structure, total floors, and building age.
+* **dim_room** : analyze rents by room layout, direction, and area.
+* **dim_time** : analyze rent trends over time (time-series).
+* ⚠️ Note: since Suumo overwrites old listings, a long-term data collection process is required for meaningful time-series analysis.
 
-```bash
-pytest etl_pipeline_tests
-```
+---
 
-### Schedules and sensors
+## 🎯 Final Goal
 
-If you want to enable Dagster [Schedules](https://docs.dagster.io/concepts/partitions-schedules-sensors/schedules) or [Sensors](https://docs.dagster.io/concepts/partitions-schedules-sensors/sensors) for your jobs, the [Dagster Daemon](https://docs.dagster.io/deployment/dagster-daemon) process must be running. This is done automatically when you run `dagster dev`.
-
-Once your Dagster Daemon is running, you can start turning on schedules and sensors for your jobs.
-
-## Deploy on Dagster Cloud
-
-The easiest way to deploy your Dagster project is to use Dagster Cloud.
-
-Check out the [Dagster Cloud Documentation](https://docs.dagster.cloud) to learn more.
+Build a **Power BI dashboard** to provide deep insights into the rental housing market in  **Yodogawa, Osaka** .
