@@ -1,0 +1,6 @@
+# docker service
+minio
+postgresql
+
+# py auto generate
+__pycache__

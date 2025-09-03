@@ -1,0 +1,12 @@
+dagster==1.7.2 
+dagster-webserver
+dagster-postgres 
+dagit==1.7.2 
+numpy
+pandas==2.2.2 
+pyarrow==16.0.0 
+minio==7.2.5 
+SQLAlchemy
+pymysql
+cryptography==42.0.5 
+psycopg2
