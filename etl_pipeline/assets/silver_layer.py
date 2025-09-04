@@ -224,3 +224,57 @@ def silver_normalized_types(
             "new_columns": ['地下']
         }
     )
+
+
+def parse_address(addr: str):
+    if not isinstance(addr, str):
+        return None
+    
+    parsed_addr = re.match(r"""
+        (?P<都道府県>.+?[都道府県])   # Prefecture: 都, 道, 府, 県
+        (?P<市>.+?市)?               # City: kết thúc 市 (optional)
+        (?P<区>.+?区)?               # Ward: kết thúc 区 (optional)
+        (?P<町>.+?)                  # Town: tên phố/khu vực
+        (?P<丁目>\d+)                 # Chome: số block
+    """, addr, re.VERBOSE)
+    
+    if not parsed_addr:
+        return None
+    
+    return parsed_addr.groupdict()
+
+@asset(
+    ins={
+        'data': AssetIn(
+            key=['silver', 'suumo', 'silver_normalized_types']
+        )
+    },
+    key_prefix=['silver', 'suumo'],
+    io_manager_key='minio_io_manager',
+    group_name='silver',
+    compute_kind='python'
+)
+def silver_parse_address(
+    context: AssetExecutionContext,
+    data: pd.DataFrame
+):
+    # Address
+    # parse address
+    parsed = data['所在地'].apply(parse_address)
+    # expand dict to df
+    parsed_df = pd.DataFrame(parsed.tolist(), index=data.index)
+    # merge to original data
+    parsed_addr_data = pd.concat([data, parsed_df], axis=1)
+
+    context.log.info(data.loc[0])
+
+    return Output(
+        parsed_addr_data,
+        metadata={
+            'original_columns': data.columns.to_list(),
+            'after_parsed_addr_columns': parsed_addr_data.columns.to_list()
+        }
+    )
+
+
+    
