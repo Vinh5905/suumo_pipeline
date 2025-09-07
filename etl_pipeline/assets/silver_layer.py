@@ -2,6 +2,7 @@ from dagster import asset, AssetExecutionContext, AssetIn, Output
 import pandas as pd
 import numpy as np
 import re
+import json
 
 
 @asset(
@@ -228,7 +229,7 @@ def silver_normalized_types(
 
 def parse_address(addr: str):
     if not isinstance(addr, str):
-        return None
+        return {"都道府県": None, "市": None, '区': None, '町': None, '丁目': None}
     
     parsed_addr = re.match(r"""
         (?P<都道府県>.+?[都道府県])   # Prefecture: 都, 道, 府, 県
@@ -239,9 +240,30 @@ def parse_address(addr: str):
     """, addr, re.VERBOSE)
     
     if not parsed_addr:
-        return None
+        return {"都道府県": None, "市": None, '区': None, '町': None, '丁目': None}
     
     return parsed_addr.groupdict()
+
+def parse_station(x: str):
+    results = []
+    if not isinstance(x, str):
+        return results
+    
+    for line in x.strip().split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+
+        parsed_station = re.match(r"(?P<線>.+?)\/(?P<駅>.+?駅)\s*歩(?P<徒歩分>\d+)分",x, re.VERBOSE)
+    
+        if parsed_station:
+            extracted_data = parsed_station.groupdict()
+            extracted_data["徒歩分"] = int(extracted_data["徒歩分"])
+            results.append(extracted_data)
+        else:
+            results.append({"路線": None, "駅名": None, "徒歩分": None})
+    
+    return json.dumps(results, ensure_ascii=False)
 
 @asset(
     ins={
@@ -260,19 +282,22 @@ def silver_parse_address(
 ):
     # Address
     # parse address
-    parsed = data['所在地'].apply(parse_address)
+    parsed_addr = data['所在地'].apply(parse_address)
     # expand dict to df
-    parsed_df = pd.DataFrame(parsed.tolist(), index=data.index)
+    parsed_addr_df = pd.DataFrame(parsed_addr.tolist(), index=data.index)
     # merge to original data
-    parsed_addr_data = pd.concat([data, parsed_df], axis=1)
+    parsed_data = pd.concat([data, parsed_addr_df], axis=1)
 
-    context.log.info(data.loc[0])
+    # Station
+    parsed_data['駅徒歩'] = parsed_data['駅徒歩'].apply(parse_station)
+
+    context.log.info(parsed_data.loc[0])
 
     return Output(
-        parsed_addr_data,
+        parsed_data,
         metadata={
             'original_columns': data.columns.to_list(),
-            'after_parsed_addr_columns': parsed_addr_data.columns.to_list()
+            'after_parsed_addr_columns': parsed_data.columns.to_list()
         }
     )
 
