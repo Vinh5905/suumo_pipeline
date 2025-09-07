@@ -373,4 +373,28 @@ def silver_fill_null(
             "columns": list(data.columns)
         }
     )
-    
+
+
+@asset(
+    ins={
+        'data': AssetIn(
+            key=['silver', 'suumo', 'silver_fill_null']
+        )
+    },
+    key_prefix=['silver', 'suumo'],
+    io_manager_key='minio_io_manager',
+    group_name='silver',
+    compute_kind='python'
+)
+def silver_cleaned_data(
+    context: AssetExecutionContext,
+    data: pd.DataFrame
+):
+    return Output(
+        data,
+        metadata={
+            "rows": len(data),
+            "columns": list(data.columns),
+            "note": "This is a cleaned data, prepared for gold layer !"
+        }
+    )
