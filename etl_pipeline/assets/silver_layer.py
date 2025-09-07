@@ -31,8 +31,8 @@ def silver_cleaned_duplicates(
         data_cleaned_dup,
         metadata={
             "original_rows": len(data),
+            "original_columns": [data.columns.to_list()],
             "rows_after_remove_dup": len(data_cleaned_dup),
-            "columns": data_cleaned_dup.columns.to_list()
         }
     )
 
@@ -55,6 +55,9 @@ def silver_filter_cols(
     # Select only relevant columns for Silver layer (market analysis dashboard).
     # Drop unused columns to reduce processing cost.
     keep_columns = [
+        # Meta data
+        "id",
+
         # Pricing
         "家賃", "管理費_共益費", "敷金", "礼金",
         
@@ -62,7 +65,7 @@ def silver_filter_cols(
         "専有面積", "間取り", "階", "向き",
         
         # Building info
-        "建物種別", "構造", "築年数", "階建",
+        "建物種別", "構造", "築年数", "階建", "総戸数",
         
         # Location
         "所在地", "駅徒歩",
@@ -76,7 +79,8 @@ def silver_filter_cols(
     return Output(
         data_filtered,
         metadata={
-            "original_columns": data.columns.to_list(),
+            "original_rows": len(data),
+            "original_columns": [data.columns.to_list()],
             "keep_columns": data_filtered.columns.to_list()
         }
     )
@@ -150,10 +154,46 @@ def parse_direction(x):
     except:
         return np.nan
 
+def parse_units(x):
+    try:
+        if x in ["", "なし", None, "NaN"]:
+            return float("nan")
+        
+        # Convert to string and remove '戸' and spaces
+        x_str = str(x).replace("戸", "").replace(" ", "")
+        
+        # Convert to float
+        return float(x_str)
+    except:
+        return float("nan")
+
+def parse_building_age(x):
+    try:
+        if x in ["", "なし", None, "NaN"]:
+            return float("nan")
+
+        x_str = str(x).strip()
+
+        # "新築" = 1 (maybe < 1)
+        if "新築" in x_str:
+            return 1.0
+
+        # Type "築13年"
+        m = re.match(r"築(\d+)年", x_str)
+        if m:
+            return float(m.group(1))
+
+        return float("nan")
+    except:
+        return float("nan")
+
 def extract_floors(x):
     try:
         if x in ["", "なし", None, "NaN"]:
             return pd.Series({"階建": np.nan, "地下": 0})
+        
+        if x in ["平屋"]:
+            return pd.Series({"階建": 1, "地下": 0})
         
         x_str = str(x).strip()
         
@@ -168,19 +208,6 @@ def extract_floors(x):
         return pd.Series({"階建": floors, "地下": underground})
     except:
         return pd.Series({"階建": np.nan, "地下": 0})
-
-def parse_units(x):
-    try:
-        if x in ["", "なし", None, "NaN"]:
-            return float("nan")
-        
-        # Convert to string and remove '戸' and spaces
-        x_str = str(x).replace("戸", "").replace(" ", "")
-        
-        # Convert to float
-        return float(x_str)
-    except:
-        return float("nan")
 
 @asset(
     ins={
@@ -209,7 +236,8 @@ def silver_normalized_types(
     data["向き"] = data["向き"].apply(parse_direction)
 
     # Building info
-    data["築年数"] = data["築年数"].apply(parse_units)
+    data["築年数"] = data["築年数"].apply(parse_building_age)
+    data["総戸数"] = data["総戸数"].apply(parse_units)
     floors_data = data['階建'].apply(extract_floors)
     data["階建"] = floors_data["階建"]
     data["地下"] = floors_data["地下"]
@@ -220,8 +248,10 @@ def silver_normalized_types(
     return Output(
         data,
         metadata={
-            "not_modified_columns": ['間取り', '建物種別', '構造', "所在地", "駅徒歩"],
-            "modified_columns": ['家賃', '管理費_共益費', '敷金', '礼金', '専有面積', '階', '向き', '築年数', '階建'],
+            "original_rows": len(data),
+            "original_columns": [data.columns.to_list()],
+            "not_modified_columns": ["id", '間取り', '建物種別', '構造', "所在地", "駅徒歩"],
+            "modified_columns": ['家賃', '管理費_共益費', '敷金', '礼金', '専有面積', '階', '向き', '築年数', '階建', '築年数'],
             "new_columns": ['地下']
         }
     )
@@ -296,10 +326,51 @@ def silver_parse_address(
     return Output(
         parsed_data,
         metadata={
+            "original_rows": len(data),
             'original_columns': data.columns.to_list(),
             'after_parsed_addr_columns': parsed_data.columns.to_list()
         }
     )
 
 
+@asset(
+    ins={
+        'data': AssetIn(
+            key=['silver', 'suumo', 'silver_parse_address']
+        )
+    },
+    key_prefix=['silver', 'suumo'],
+    io_manager_key='minio_io_manager',
+    group_name='silver',
+    compute_kind='python'
+)
+def silver_fill_null(
+    context: AssetExecutionContext,
+    data: pd.DataFrame
+):
+    # Đếm số null trên mỗi cột
+    null_summary = data.isna().sum()
+
+    # Log chi tiết
+    context.log.info("Null value summary:")
+    for col, count in null_summary.items():
+        context.log.info(f"{col}: {count} nulls")
+
+    data['向き'] = data['向き'].fillna('なし')
+
+    data['敷金'] = data['敷金'].fillna(0)
+    data['礼金'] = data['礼金'].fillna(0)
+    data['管理費_共益費'] = data['管理費_共益費'].fillna(0)
+
+    data = data.dropna(subset=['階']) # so small (27) -> drop row
+    data = data.drop(columns=['総戸数']) # null 50%
+
+    return Output(
+        data,
+        metadata={
+            "null_summary": null_summary.to_dict(),
+            "rows": len(data),
+            "columns": list(data.columns)
+        }
+    )
     

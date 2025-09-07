@@ -1,6 +1,6 @@
 from dagster import Definitions
 from assets.bronze_layer import suumo_properties_dataset
-from assets.silver_layer import silver_cleaned_duplicates, silver_filter_cols, silver_normalized_types, silver_parse_address
+from assets.silver_layer import silver_cleaned_duplicates, silver_filter_cols, silver_normalized_types, silver_parse_address, silver_fill_null
 from resources.minio_io_manager import MinIOIOManager
 from resources.mysql_io_manager import MySQLIOManager
 
@@ -25,7 +25,8 @@ defs = Definitions(
         silver_cleaned_duplicates,
         silver_filter_cols,
         silver_normalized_types,
-        silver_parse_address
+        silver_parse_address,
+        silver_fill_null
     ],
     resources={
         "minio_io_manager": MinIOIOManager(MINIO_CONFIG),
